@@ -28,7 +28,7 @@ def primary_channel(suffix: str, frequency: object) -> int | None:
     return None
 
 
-def read_radios(path: Path) -> dict | None:
+def read_document(path: Path) -> dict | None:
     try:
         with path.open("rb") as source:
             data = source.read(MAX_DOCUMENT_BYTES + 1)
@@ -39,8 +39,12 @@ def read_radios(path: Path) -> dict | None:
         return None
     if not isinstance(document, dict) or type(document.get("version")) is not int:
         return None
-    radios = document.get("radios")
-    return radios if document["version"] == 1 and isinstance(radios, dict) else None
+    return document if document["version"] == 1 and isinstance(document.get("radios"), dict) else None
+
+
+def read_radios(path: Path) -> dict | None:
+    document = read_document(path)
+    return document["radios"] if document else None
 
 
 class ObservedRadioInform:

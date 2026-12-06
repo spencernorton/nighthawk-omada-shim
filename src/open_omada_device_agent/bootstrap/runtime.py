@@ -23,12 +23,26 @@ from ..projections.inform import InformAssembler, LanObservation
 from ..contexts.lifecycle.infrastructure.session_state import JsonSessionStateRepository
 from ..adapters.outbound.openwrt.telemetry import collect_openwrt_wireless_clients, collect_openwrt_wireless_inform
 from ..adapters.outbound.openwrt.opennds import collect_opennds_clients
+from ..adapters.outbound.netgear.station_rates import ObservedStationRates
 from ..adapters.outbound.netgear.uplink import ObservedUplink
 from ..adapters.outbound.netgear.beacons import ObservedRadioInform
 from ..adapters.outbound.netgear.dashboard import ReadSession, StockDashboard
 from ..adapters.outbound.netgear.adapter import netgear_capabilities
 from ..adapters.outbound.netgear.platform import LazyNetgearAdapter, NetgearClientSource, NetgearPlatformPort, NetgearWirelessInform
 from ..adapters.outbound.netgear.soap import NetgearSoapClient
+from ..adapters.outbound.norvi_ssh.client import NorviSshClient
+from ..adapters.outbound.norvi_ssh.platform import (
+    NorviSshCommandPort,
+    NorviSshPlatformPort,
+    norvi_ssh_capabilities,
+)
+from ..adapters.outbound.norvi_ssh.telemetry import (
+    NorviClientSource,
+    NorviLanSource,
+    NorviTelemetryCache,
+    NorviUplinkTraffic,
+    NorviWirelessInform,
+)
 
 
 log = logging.getLogger("open_omada.bootstrap")
@@ -49,6 +63,8 @@ def build_runtime(settings: AgentSettings) -> AgentRuntime:
     """Build production dependencies; tests may construct the use cases directly."""
     if settings.southbound == "netgear":
         return _build_netgear_runtime(settings)
+    if settings.southbound == "norvi-ssh":
+        return _build_norvi_ssh_runtime(settings)
     capabilities = detect_platform_capabilities(env=dict(settings.capability_environment))
     bootstrap_result = OpenWrtStartupBootstrap(
         config=OpenWrtBootstrapConfig(
@@ -151,7 +167,8 @@ def _build_netgear_runtime(settings: AgentSettings) -> AgentRuntime:
     bands = ("2.4G",) if settings.model == "EAP110" else ("2.4G", "5G", "6G")
     # LazyNetgearAdapter owns SOAP freshness. Re-evaluate the independent beacon
     # timestamp on each inform so a missed observer update always expires.
-    clients = NetgearClientSource(adapter, bands=bands, physical_mac=settings.netgear_physical_mac)
+    clients = NetgearClientSource(adapter, bands=bands, physical_mac=settings.netgear_physical_mac,
+                                 use_undirected_rate=not settings.netgear_station_phy)
     wireless = NetgearWirelessInform(adapter, ttl_s=0.0, stale_ttl_s=0.0,
                                      bands=bands, ssid_ids=ssid_ids,
                                      station_source=clients.current_stations if settings.netgear_physical_mac is not None else None)
@@ -209,8 +226,93 @@ def _build_netgear_runtime(settings: AgentSettings) -> AgentRuntime:
             clients=clients,
             client_projection=client_stats_payload,
             wireless_projection=wireless,
+            station_rates=ObservedStationRates(receivers) if settings.netgear_station_phy else None,
             uplink_traffic=(ObservedUplink(settings.netgear_uplink_file, settings.netgear_host)
                             if settings.netgear_uplink_file else None),
+        ),
+        state_repository=JsonSessionStateRepository(
+            settings.state_file,
+            device_mac=settings.mac,
+            controller_host=settings.controller_host,
+            device_model=settings.model,
+        ),
+        settings=settings,
+        device_profile=profile,
+        capabilities=capabilities,
+    )
+
+
+def _build_norvi_ssh_runtime(settings: AgentSettings) -> AgentRuntime:
+    """Sidecar wiring: ECSP northbound, Norvi RS700S custom firmware (norvi-ap-ctl over SSH) southbound."""
+    if (
+        not settings.norvi_ssh_host
+        or settings.norvi_ssh_key_file is None
+        or settings.norvi_ssh_known_hosts is None
+    ):
+        raise RuntimeError(
+            "OMADA_SOUTHBOUND=norvi-ssh requires OMADA_NORVI_SSH_HOST, "
+            "OMADA_NORVI_SSH_KEY_FILE, and OMADA_NORVI_SSH_KNOWN_HOSTS"
+        )
+    capabilities = norvi_ssh_capabilities()
+    client = NorviSshClient(
+        settings.norvi_ssh_host,
+        port=settings.norvi_ssh_port,
+        username=settings.norvi_ssh_user,
+        identity_file=settings.norvi_ssh_key_file,
+        known_hosts_file=settings.norvi_ssh_known_hosts,
+        control_path=settings.norvi_ssh_control_path,
+    )
+    cache = NorviTelemetryCache(
+        client,
+        ttl_s=settings.norvi_ssh_ttl,
+        stale_ttl_s=settings.norvi_ssh_stale_ttl,
+    )
+    ssid_ids: dict[tuple[str, str], int] = {}
+    bands = ("2.4G",) if settings.model == "EAP110" else ("2.4G", "5G", "6G")
+    platform_port = NorviSshPlatformPort(
+        client,
+        cache,
+        ssid_ids=ssid_ids,
+        primary_psk_sha256=settings.norvi_primary_psk_sha256 or None,
+        persist_commands=settings.norvi_ssh_persist,
+    )
+    command_port = NorviSshCommandPort(platform_port)
+    configured_lan = LanObservation(settings.lan_rate, settings.lan_duplex, settings.lan_port)
+    profile = GenericOpenWrtAccessPointProfile(
+        settings,
+        ip_address=partial(
+            get_public_ip,
+            settings.device_ip,
+            settings.public_ip_lookup_url,
+            settings.public_ip_lookup_timeout,
+        ),
+        capabilities=capabilities,
+        uptime_seconds=cache.uptime_seconds,
+        memory_utilization=cache.memory_utilization,
+        cpu_utilization=cache.cpu_utilization,
+        include_host_metrics=False,
+    )
+    log.info(
+        "Norvi SSH southbound active: host=%s:%d (multi-SSID VLAN + CHANIM/CCA + directional PHY)",
+        settings.norvi_ssh_host,
+        settings.norvi_ssh_port,
+    )
+    return AgentRuntime(
+        configuration=ApplyDeviceConfiguration(
+            capability_detector=lambda: capabilities,
+            platform_ports=(platform_port,),
+            command_ports=(command_port,),
+            allow_ack_only_config=settings.lab_ack_control_plane_config,
+        ),
+        inform=InformAssembler(
+            device_info=profile.device_info,
+            lan=NorviLanSource(cache, configured_lan),
+            clients=NorviClientSource(cache),
+            client_projection=client_stats_payload,
+            wireless_projection=NorviWirelessInform(cache, bands=bands, ssid_ids=ssid_ids),
+            uplink_traffic=NorviUplinkTraffic(
+                cache, max_gap_s=max(30.0, settings.norvi_ssh_stale_ttl)
+            ),
         ),
         state_repository=JsonSessionStateRepository(
             settings.state_file,

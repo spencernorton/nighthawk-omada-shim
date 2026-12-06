@@ -271,3 +271,95 @@ def test_validate_ssid_rejects_names_over_32_bytes():
 def test_validate_vlan_id_accepts_valid_range():
     assert validate_vlan_id(1) == 1
     assert validate_vlan_id(4094) == 4094
+
+
+@pytest.mark.parametrize(
+    "inert_mdns",
+    [
+        {},
+        {"mdnsNum": 0},
+        {"enable": False},
+        {"mdnsNum": 0, "rule": [], "customService": []},
+        {
+            "customService": [
+                {
+                    "operation": 1,
+                    "ruleId": 1,
+                    "serviceId": [
+                        "_hap._tcp.local",
+                        "_home-assistant._tcp.local",
+                        "_matter._tcp.local",
+                    ],
+                },
+                {
+                    "operation": 1,
+                    "ruleId": 2,
+                    "serviceId": ["_googlecast._tcp.local"],
+                },
+            ]
+        },
+        {"rule": [], "customService": [{"operation": 3, "ruleId": 1}]},
+    ],
+)
+def test_parse_omada63_inert_mdns_and_ipv6_port_group_as_passive_config(inert_mdns):
+    update = parse_config_body(
+        {
+            "mdns": inert_mdns,
+            "ipv6PortGroup": {"ipv6PortGroups": []},
+        }
+    )
+
+    assert update.unhandled_keys == ()
+    assert update.ack_only_keys == ()
+    assert update.passive_keys == ("ipv6PortGroup", "mdns")
+
+
+@pytest.mark.parametrize(
+    "active_or_malformed_mdns",
+    [
+        {"mdnsNum": 1, "rule": [{"name": "AirPlay", "status": True}]},
+        {"rule": [{"name": "AirPlay"}]},
+        {
+            "rule": [{"operation": 1, "ruleId": 1, "status": True}],
+            "customService": [{"operation": 1, "ruleId": 1, "serviceId": ["_hap._tcp.local"]}],
+        },
+        {"customService": [{}]},
+        {"customService": [{"name": "Printer"}]},
+        {"customService": [{"operation": True, "ruleId": 1}]},
+        {"customService": [{"operation": None, "ruleId": 1}]},
+        {"customService": [{"operation": 1, "ruleId": "1"}]},
+        {"customService": [{"operation": 1, "ruleId": None}]},
+        {"customService": [{"operation": 1, "ruleId": 1, "serviceId": None}]},
+        {"customService": [{"operation": 1, "ruleId": 1, "serviceId": [123]}]},
+        {"customService": [{"operation": 1, "ruleId": 1, "serviceId": [""]}]},
+        {"enable": True},
+        {"enable": None},
+        {"mdnsNum": True},
+        {"mdnsNum": None},
+        {"rule": None},
+        {"customService": None},
+        {"unexpectedKey": False},
+        None,
+        [],
+        "enabled",
+    ],
+)
+def test_parse_active_or_malformed_mdns_remains_unhandled(active_or_malformed_mdns):
+    update = parse_config_body({"mdns": active_or_malformed_mdns})
+
+    assert "mdns" not in update.passive_keys
+    assert update.unhandled_keys == ("mdns",)
+
+
+def test_parse_unhandled_enforcement_and_remote_log_keys_remain_unhandled():
+    update = parse_config_body(
+        {
+            "mdns": {"mdnsNum": 0},
+            "acl": {"rules": []},
+            "urlFiltering": {"enable": True},
+            "remoteLog": {"enable": True},
+        }
+    )
+
+    assert update.passive_keys == ("mdns",)
+    assert update.unhandled_keys == ("acl", "remoteLog", "urlFiltering")

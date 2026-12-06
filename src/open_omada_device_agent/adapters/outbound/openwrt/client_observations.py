@@ -87,7 +87,7 @@ def client_stats_payload(clients: tuple[WirelessClientState, ...]) -> list[dict]
         if client.wireless and client.snr is not None:
             item["snr"] = client.snr
         if client.vlan_id is not None:
-            item["vid"] = client.vlan_id
+            item["vlan"] = client.vlan_id
         if client.portal_state is not ClientPortalState.UNKNOWN:
             item["portalStatus"] = client.portal_state.value
         # Omada 6.3 requires numeric counters; zero is only a wire placeholder

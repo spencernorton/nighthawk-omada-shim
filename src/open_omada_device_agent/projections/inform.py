@@ -21,6 +21,7 @@ class InformAssembler:
         clients: Callable[[], tuple[WirelessClientState, ...]],
         client_projection: Callable[[tuple[WirelessClientState, ...]], list[dict[str, Any]]],
         wireless_projection: Callable[[], Mapping[str, Any]],
+        station_rates: Callable[[dict], None] | None = None,
         uplink_traffic: Callable[[str, str], dict | None] | None = None,
     ) -> None:
         self._device_info = device_info
@@ -29,6 +30,7 @@ class InformAssembler:
         self._client_projection = client_projection
         self._wireless_projection = wireless_projection
         self._uplink_traffic = uplink_traffic
+        self._station_rates = station_rates
 
     def build(self, *, need_reply: bool, uptime: int) -> dict[str, Any]:
         info = dict(self._device_info())
@@ -74,6 +76,8 @@ class InformAssembler:
             if portal_clients:
                 body["portalAuthClients"] = portal_clients
         body.update(self._wireless_projection())
+        if self._station_rates is not None:
+            self._station_rates(body)
         return body
 
 

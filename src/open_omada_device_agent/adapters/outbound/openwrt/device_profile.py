@@ -112,6 +112,7 @@ class GenericOpenWrtAccessPointProfile:
         capabilities: PlatformCapabilities,
         uptime_seconds: Callable[[], int | float | None] | None = None,
         memory_utilization: Callable[[], int | float | None] | None = None,
+        cpu_utilization: Callable[[], int | float | None] | None = None,
         include_host_metrics: bool = True,
     ) -> None:
         self._settings = settings
@@ -119,6 +120,7 @@ class GenericOpenWrtAccessPointProfile:
         self._capabilities = capabilities
         self._uptime_seconds = uptime_seconds
         self._memory_utilization = memory_utilization
+        self._cpu_utilization = cpu_utilization
         self._include_host_metrics = include_host_metrics
 
     def identity(self) -> DeviceIdentity:
@@ -151,7 +153,11 @@ class GenericOpenWrtAccessPointProfile:
             "supportBridge": 0,
             "mainMac": identity.mac.omada,
         }
-        if self._include_host_metrics:
+        if self._cpu_utilization is not None:
+            reported_cpu = self._cpu_utilization()
+            if reported_cpu is not None:
+                info["cpuUti"] = reported_cpu
+        elif self._include_host_metrics:
             info["cpuUti"] = get_cpu_utilization()
         if self._memory_utilization is not None:
             reported_memory = self._memory_utilization()

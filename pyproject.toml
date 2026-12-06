@@ -1,11 +1,11 @@
 [build-system]
-requires = ["setuptools>=69", "wheel"]
+requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "open-omada-device-agent"
-version = "0.9.1"
-description = "Connect stock-firmware Netgear Nighthawk access points to a TP-Link Omada controller over ECSP"
+version = "0.12.5"
+description = "Connect Netgear Nighthawk RS700/RS700S access points (stock SOAP or custom RS700S firmware) to a TP-Link Omada controller over ECSP"
 readme = "README.md"
 requires-python = ">=3.11"
 license = { file = "LICENSE" }
@@ -13,12 +13,13 @@ authors = [
   { name = "Spencer Norton" },
   { name = "Open Omada contributors" },
 ]
-keywords = ["netgear", "nighthawk", "rs700", "omada", "ecsp", "networking", "interoperability"]
+keywords = ["netgear", "nighthawk", "rs700", "rs700s", "omada", "ecsp", "vlan", "wifi7", "networking", "interoperability"]
 classifiers = [
   "Development Status :: 3 - Alpha",
   "Intended Audience :: Developers",
   "Intended Audience :: System Administrators",
   "License :: OSI Approved :: Apache Software License",
+  "Operating System :: POSIX :: Linux",
   "Programming Language :: Python :: 3",
   "Programming Language :: Python :: 3.11",
   "Programming Language :: Python :: 3.12",
@@ -41,25 +42,25 @@ uplink = [
 
 [project.scripts]
 open-omada-agent = "open_omada_device_agent.cli:main"
+rs700-support-report = "open_omada_device_agent.diagnostics.support_archive:main"
 
 [project.urls]
-Homepage = "https://github.com/spencernorton/nighthawk-omada-shim"
+Homepage = "https://norvitech.com/nighthawk-omada-shim/"
 Repository = "https://github.com/spencernorton/nighthawk-omada-shim"
 Issues = "https://github.com/spencernorton/nighthawk-omada-shim/issues"
 Changelog = "https://github.com/spencernorton/nighthawk-omada-shim/blob/main/CHANGELOG.md"
+Firmware = "https://github.com/spencernorton/netgear-rs700s-firmware"
 Upstream = "https://github.com/adryanalencar/open-omada-device-agent"
 
 [tool.setuptools.packages.find]
 where = ["src"]
 
 [tool.pytest.ini_options]
-pythonpath = ["src"]
 testpaths = ["tests"]
-addopts = "-ra"
 
 [tool.ruff]
-target-version = "py311"
 line-length = 100
+target-version = "py311"
 
 [tool.ruff.lint]
 select = ["E", "F"]

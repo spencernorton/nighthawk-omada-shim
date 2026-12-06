@@ -340,3 +340,24 @@ value is historical, not a current router measurement.
 Integral-valued `OMADA_LAN_RATE` settings are emitted in `lanInfo.rate` without
 a decimal suffix (for example, `10000.0` becomes `"10000"`), preventing Omada
 6.3 topology `NumberFormatException`; non-integral rates remain unchanged.
+
+
+## Custom RS700S firmware southbound (`OMADA_SOUTHBOUND=norvi-ssh`)
+
+Pair `OMADA_SOUTHBOUND=norvi-ssh` with
+[Netgear RS700S Custom Firmware](https://github.com/spencernorton/netgear-rs700s-firmware)
+to replace stock Genie SOAP polling with pinned key-only OpenSSH calls to
+`/usr/sbin/norvi-ap-ctl`.
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `OMADA_NORVI_SSH_HOST` | `""` | Target RS700S IP address or hostname (for example `192.0.2.10`). |
+| `OMADA_NORVI_SSH_PORT` | `2222` | Dropbear SSH port on the AP. |
+| `OMADA_NORVI_SSH_USER` | `admin` | SSH username. |
+| `OMADA_NORVI_SSH_KEY_FILE` | `""` | Path to read-only Ed25519 private key file (use a `--role=ops` forced-command key for least privilege). |
+| `OMADA_NORVI_SSH_KNOWN_HOSTS` | `""` | Path to explicit pinned `known_hosts` file (`StrictHostKeyChecking=yes`, no global fallback). |
+| `OMADA_NORVI_SSH_TTL` | `8.0` | Fresh telemetry snapshot cache TTL in seconds. |
+| `OMADA_NORVI_SSH_STALE_TTL` | `90.0` | Maximum stale fallback window in seconds when an SSH poll fails transiently. |
+| `OMADA_NORVI_SSH_CONTROL_PATH` | `/tmp/norvi-ssh-cm-<uid>` | Private `0700` directory for isolated OpenSSH `ControlMaster` sockets. |
+| `OMADA_NORVI_SSH_PERSIST` | `false` | Pass `--persist` on LED, client block, and client rate-limit commands. Keep `false` with `--role=ops` keys; set `true` only with `--role=admin`. |
+| `OMADA_NORVI_PRIMARY_PSK_SHA256` | `""` | Optional 64-hex SHA-256 digest of the stock primary SSID passphrase so read-only primary verification passes without mutating stock Wi-Fi. |

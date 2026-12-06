@@ -133,6 +133,7 @@ SITE_NAME = os.getenv("OMADA_SITE_NAME", "").strip()
 # Genie SOAP sidecar). Netgear credentials come from the environment only.
 SOUTHBOUND = os.getenv("OMADA_SOUTHBOUND", "openwrt").strip().lower()
 NETGEAR_UPLINK_FILE = os.getenv("OMADA_NETGEAR_UPLINK_FILE", "").strip()
+NETGEAR_STATION_PHY = _bool("OMADA_NETGEAR_STATION_PHY", False)
 NETGEAR_BEACON_FILE = os.getenv("OMADA_NETGEAR_BEACON_FILE", "").strip()
 NETGEAR_SECONDARY_BEACON_FILE = os.getenv("OMADA_NETGEAR_SECONDARY_BEACON_FILE", "").strip()
 NETGEAR_DASHBOARD_CERT_SHA256 = os.getenv("OMADA_NETGEAR_DASHBOARD_CERT_SHA256", "").strip()
@@ -143,6 +144,19 @@ NETGEAR_USERNAME = os.getenv("OMADA_NETGEAR_USERNAME", "admin").strip()
 NETGEAR_PASSWORD = os.getenv("OMADA_NETGEAR_PASSWORD", "")
 NETGEAR_CLIENT_TTL = _float("OMADA_NETGEAR_CLIENT_TTL", 30.0)
 NETGEAR_STALE_TTL = _float("OMADA_NETGEAR_STALE_TTL", 180.0)
+
+# Norvi custom RS700S firmware southbound ("norvi-ssh"): talks to
+# /usr/sbin/norvi-ap-ctl over pinned key-only OpenSSH.
+NORVI_SSH_HOST = os.getenv("OMADA_NORVI_SSH_HOST", "").strip()
+NORVI_SSH_PORT = _int("OMADA_NORVI_SSH_PORT", 2222)
+NORVI_SSH_USER = os.getenv("OMADA_NORVI_SSH_USER", "admin").strip()
+NORVI_SSH_KEY_FILE = os.getenv("OMADA_NORVI_SSH_KEY_FILE", "").strip()
+NORVI_SSH_KNOWN_HOSTS = os.getenv("OMADA_NORVI_SSH_KNOWN_HOSTS", "").strip()
+NORVI_SSH_TTL = _float("OMADA_NORVI_SSH_TTL", 8.0)
+NORVI_SSH_STALE_TTL = _float("OMADA_NORVI_SSH_STALE_TTL", 90.0)
+NORVI_SSH_CONTROL_PATH = os.getenv("OMADA_NORVI_SSH_CONTROL_PATH", f"/tmp/norvi-ssh-cm-{os.getuid()}").strip()
+NORVI_PRIMARY_PSK_SHA256 = os.getenv("OMADA_NORVI_PRIMARY_PSK_SHA256", "").strip()
+NORVI_SSH_PERSIST = _bool("OMADA_NORVI_SSH_PERSIST", False)
 
 # Legacy V2 Device Account authentication. No password default is provided and
 # credentials are never persisted to managed state.

@@ -191,7 +191,7 @@ def test_rs700_inform_projects_wireless_clients_with_valid_rids_and_real_metadat
         assert client["down"] == 0
         assert client["up"] == 0
         for unavailable in (
-            "rids", "snr", "vid", "rxP", "txP", "aTime", "portalStatus"
+            "rids", "snr", "vid", "vlan", "rxP", "txP", "aTime", "portalStatus"
         ):
             assert unavailable not in client
     assert "portalAuthClients" not in body

@@ -41,15 +41,72 @@ CONTROL_PLANE_PASSIVE_CONFIG_KEYS = {
     "ipGroup",
     "ipPortGroup",
     "ipv6Group",
-    "macFilterList",
+    "ipv6PortGroup",
     "lanSetting",
     "lldp",
     "logSetting",
     "macFilterGlobal",
+    "macFilterList",
     "schedulerGlobal",
     "snmp",
     "ssh",
 }
+
+_INERT_MDNS_ALLOWED_KEYS = frozenset({"mdnsNum", "rule", "customService", "enable"})
+_MDNS_CUSTOM_SERVICE_KEYS = frozenset({"operation", "ruleId", "serviceId"})
+
+
+def _is_mdns_custom_service_entry(item: Any) -> bool:
+    """Return True when ``item`` is a valid Omada AP ``ApCustomServiceRule`` catalog entry.
+
+    Site-level custom Bonjour/mDNS profile definitions (``customService``) are
+    reference metadata pushed by Omada 6.3 even when no AP mDNS forwarding rules
+    (``rule``) are configured.
+    """
+    if not isinstance(item, Mapping):
+        return False
+    if not item or not set(item.keys()).issubset(_MDNS_CUSTOM_SERVICE_KEYS):
+        return False
+    if "operation" in item:
+        op = item["operation"]
+        if isinstance(op, bool) or not isinstance(op, int):
+            return False
+    if "ruleId" in item:
+        rid = item["ruleId"]
+        if isinstance(rid, bool) or not isinstance(rid, int):
+            return False
+    if "serviceId" in item:
+        sids = item["serviceId"]
+        if not isinstance(sids, list) or not all(isinstance(s, str) and bool(s) for s in sids):
+            return False
+    return True
+
+
+def _is_inert_mdns_config(raw: Any) -> bool:
+    """Return True only when an Omada AP ``mdns`` block carries no active AP rules."""
+    if not isinstance(raw, Mapping):
+        return False
+    if not set(raw.keys()).issubset(_INERT_MDNS_ALLOWED_KEYS):
+        return False
+    if "enable" in raw:
+        enable = raw["enable"]
+        if not isinstance(enable, bool) or enable is True:
+            return False
+    if "mdnsNum" in raw:
+        mdns_num = raw["mdnsNum"]
+        if isinstance(mdns_num, bool) or not isinstance(mdns_num, int) or mdns_num != 0:
+            return False
+    if "rule" in raw:
+        rules = raw["rule"]
+        if not isinstance(rules, list) or len(rules) > 0:
+            return False
+    if "customService" in raw:
+        custom_services = raw["customService"]
+        if not isinstance(custom_services, list) or not all(
+            _is_mdns_custom_service_entry(item) for item in custom_services
+        ):
+            return False
+    return True
 
 # These AP config domains are accepted as known but currently have no local
 # OpenWrt side effect. They should not block the actionable SSID/radio domains
@@ -142,11 +199,16 @@ def parse_config_body(body: Mapping[str, Any]) -> AccessPointConfigUpdate:
     if raw_client_rate_config is not None:
         client_rate_config = _parse_client_rate_config(raw_client_rate_config)
 
+    passive_set = {key for key in body if key in PASSIVE_CONFIG_KEYS}
+    if "mdns" in body and _is_inert_mdns_config(body["mdns"]):
+        passive_set.add("mdns")
     unhandled = tuple(
         sorted(
             key
             for key in body
-            if key not in KNOWN_COMMON_KEYS and key not in KNOWN_CONFIG_KEYS
+            if key not in KNOWN_COMMON_KEYS
+            and key not in KNOWN_CONFIG_KEYS
+            and key not in passive_set
         )
     )
     return AccessPointConfigUpdate(
@@ -163,7 +225,7 @@ def parse_config_body(body: Mapping[str, Any]) -> AccessPointConfigUpdate:
         client_configs=client_configs,
         client_operations=tuple(client_operations),
         client_rate_config=client_rate_config,
-        passive_keys=tuple(sorted(key for key in body if key in PASSIVE_CONFIG_KEYS)),
+        passive_keys=tuple(sorted(passive_set)),
         ack_only_keys=tuple(sorted(key for key in body if key in ACK_ONLY_CONFIG_KEYS)),
         unhandled_keys=unhandled,
         raw_body=dict(body),

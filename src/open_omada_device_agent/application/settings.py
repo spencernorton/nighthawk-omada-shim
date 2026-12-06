@@ -80,6 +80,17 @@ class AgentSettings:
     netgear_dashboard_cert_sha256: str = ""
     netgear_dashboard_uplink: str = "WAN"
     netgear_physical_mac: str | None = None
+    netgear_station_phy: bool = False
+    norvi_ssh_host: str = ""
+    norvi_ssh_port: int = 2222
+    norvi_ssh_user: str = "admin"
+    norvi_ssh_key_file: Path | None = None
+    norvi_ssh_known_hosts: Path | None = None
+    norvi_ssh_ttl: float = 8.0
+    norvi_ssh_stale_ttl: float = 90.0
+    norvi_ssh_control_path: Path | None = None
+    norvi_primary_psk_sha256: str = ""
+    norvi_ssh_persist: bool = False
 
     def validate(self) -> None:
         if not self.controller_host:
@@ -98,6 +109,10 @@ class AgentSettings:
             raise RuntimeError("OMADA_OPENWRT_WAN_ZONE is required")
         if self.netgear_physical_mac is not None and unicast_mac(self.netgear_physical_mac) is None:
             raise RuntimeError("OMADA_NETGEAR_PHYSICAL_MAC must be a valid unicast hardware MAC")
+        if self.netgear_station_phy and (self.netgear_physical_mac is None or not (
+            self.netgear_beacon_file or self.netgear_secondary_beacon_file
+        )):
+            raise RuntimeError("OMADA_NETGEAR_STATION_PHY requires a physical AP MAC and a receiver file")
         if self.netgear_client_ttl < 0:
             raise RuntimeError("OMADA_NETGEAR_CLIENT_TTL must be >= 0")
         if self.netgear_stale_ttl < 0:
@@ -108,3 +123,16 @@ class AgentSettings:
             raise RuntimeError("OMADA_NETGEAR_DASHBOARD_CERT_SHA256 requires a 64-digit hex fingerprint")
         if self.tls_ca_file is not None and not self.tls_ca_file.exists():
             raise RuntimeError(f"OMADA_TLS_CA_FILE does not exist: {self.tls_ca_file}")
+        if self.southbound == "norvi-ssh":
+            if not self.norvi_ssh_host:
+                raise RuntimeError("OMADA_SOUTHBOUND=norvi-ssh requires OMADA_NORVI_SSH_HOST")
+            if not (1 <= self.norvi_ssh_port <= 65535):
+                raise RuntimeError("OMADA_NORVI_SSH_PORT must be between 1 and 65535")
+            if self.norvi_ssh_key_file is None or not self.norvi_ssh_key_file.exists():
+                raise RuntimeError("OMADA_SOUTHBOUND=norvi-ssh requires an existing OMADA_NORVI_SSH_KEY_FILE")
+            if self.norvi_ssh_known_hosts is None or not self.norvi_ssh_known_hosts.exists():
+                raise RuntimeError("OMADA_SOUTHBOUND=norvi-ssh requires an existing OMADA_NORVI_SSH_KNOWN_HOSTS")
+            if self.norvi_ssh_ttl < 0 or self.norvi_ssh_stale_ttl < 0:
+                raise RuntimeError("OMADA_NORVI_SSH_TTL and OMADA_NORVI_SSH_STALE_TTL must be >= 0")
+            if self.norvi_primary_psk_sha256 and not re.fullmatch(r"[0-9A-Fa-f]{64}", self.norvi_primary_psk_sha256):
+                raise RuntimeError("OMADA_NORVI_PRIMARY_PSK_SHA256 requires a 64-digit hex SHA-256 digest")
