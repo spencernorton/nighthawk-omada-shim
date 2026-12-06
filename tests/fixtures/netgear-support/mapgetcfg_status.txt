@@ -1,0 +1,42 @@
+============================== Iteration : 1 ==============================
+# date
+Thu Jan 01 10:11:12 GMT 2026
+# wl -i wl0 chanim_stats
+version: 4
+chspec tx inbss obss nocat nopkt doze txop goodtx badtx glitch badplcp knoise idle busy timestamps
+1 12 4 7 3 9 0 65 1 2 201 3 -86 75 33 111111101
+# wl -i wl1 chanim_stats
+version: 4
+chspec tx inbss obss nocat nopkt doze txop goodtx badtx glitch badplcp knoise idle busy timestamps
+100/160 3 2 1 1 1 0 94 0 1 5 0 -88 97 6 111111102
+# wl -i wl2 chanim_stats
+version: 4
+chspec tx inbss obss nocat nopkt doze txop goodtx badtx glitch badplcp knoise idle busy timestamps
+6g69/320-2 7 4 2 1 2 0 84 3 0 1 0 -87 89 15 111111103
+# wl -i wl0 status
+SSID: "private-fixture-ssid"
+Mode: Managed RSSI: -35 dBm Channel: 1
+BSSID: 02:00:00:00:a0:01 Capability: test
+# wl -i wl0 sta_info all
+[VER 8] STA 02:00:00:00:c0:21:
+ rate of last tx pkt: 192100 kbps - 86000 kbps
+ rate of last rx pkt: 96000 kbps
+# wl -i wl1 status
+Mode: Managed RSSI: -39 dBm Channel: 100/160
+BSSID: 02:00:00:00:a0:02 Capability: test
+# wl -i wl2 status
+Mode: Managed RSSI: -42 dBm Channel: 6g69/320-2
+BSSID: 02:00:00:00:a0:03 Capability: test
+# wl -i wl2 sta_info all
+[VER 8] STA 02:00:00:00:c0:22:
+ rate of last tx pkt: 2268500 kbps - 432300 kbps
+ rate of last rx pkt: 2401900 kbps
+# brctl showstp br0
+eth4.0 (4)
+wl2 (8)
+# brctl showmacs br0
+port no mac addr is local? ageing timer
+4 02:00:00:00:00:41 no 0.12
+8 02:00:00:00:c0:22 no 1.30
+# other unrelated command
+rate of last rx pkt: 987654 kbps

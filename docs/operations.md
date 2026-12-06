@@ -201,3 +201,22 @@ API `PUT` bodies. A partial radio save can store `channel_width: "null"` in the
 controller database and cause device-grid errors; recovering requires removing
 the corrupted device record (or forgetting the AP once responsive) and letting
 the shim rediscover and re-adopt cleanly.
+
+
+## Custom RS700S firmware mode (`OMADA_SOUTHBOUND=norvi-ssh`)
+
+When your RS700S APs run
+[Netgear RS700S Custom Firmware](https://github.com/spencernorton/netgear-rs700s-firmware),
+switch `OMADA_SOUTHBOUND=norvi-ssh` to gain direct AP telemetry and control
+without external beacon sniffers or switch-port pollers:
+
+1. Generate a dedicated Ed25519 key pair for the shim container and authorize it
+   on the AP under `/data/norvi/authorized_keys` with
+   `command="/usr/sbin/norvi-ap-ctl-ssh --role=ops",no-port-forwarding,no-X11-forwarding,no-agent-forwarding,no-pty`.
+2. Export the AP's `/data/norvi/dropbear_ed25519_host_key` public key into a
+   pinned `known_hosts` file mounted read-only at `OMADA_NORVI_SSH_KNOWN_HOSTS`.
+3. Set `CHASSIS_MAC` in `/data/norvi/lldp.conf` on the AP to match
+   `OMADA_DEVICE_MAC` so Omada binds the AP to its physical switch port via LLDP.
+4. Keep `OMADA_NORVI_SSH_PERSIST=false` (default) when using `--role=ops` keys
+   so runtime LED, client block, and client rate-limit calls succeed without
+   requiring persistent AP-config write privileges.

@@ -1,6 +1,6 @@
 services:
   nighthawk-omada-shim:
-    image: ghcr.io/spencernorton/nighthawk-omada-shim:v0.9.1
+    image: ghcr.io/spencernorton/nighthawk-omada-shim:v0.12.5
     container_name: nighthawk-omada-shim
     restart: unless-stopped
     # Host networking lets ECSP discovery reach the Omada controller without
@@ -38,3 +38,13 @@ services:
     volumes:
       - ./state/ap1:/state
       # - ./observations:/observations:ro
+      # - ./keys:/keys:ro
+
+  # Optional: switch OMADA_SOUTHBOUND to "norvi-ssh" when running
+  # https://github.com/spencernorton/netgear-rs700s-firmware on the AP:
+  #   OMADA_SOUTHBOUND: norvi-ssh
+  #   OMADA_NORVI_SSH_HOST: 192.0.2.10
+  #   OMADA_NORVI_SSH_PORT: "2222"
+  #   OMADA_NORVI_SSH_KEY_FILE: /keys/shim_ed25519
+  #   OMADA_NORVI_SSH_KNOWN_HOSTS: /keys/known_hosts
+  #   OMADA_NORVI_SSH_PERSIST: "false"

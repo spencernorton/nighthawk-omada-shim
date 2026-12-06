@@ -1,0 +1,33 @@
+# Nighthawk Omada Shim
+
+> Open-source Python sidecar and multi-arch OCI container that adopts NETGEAR Nighthawk RS700 / RS700S Wi-Fi 7 access points into a TP-Link Omada Network Application 6.2 / 6.3 controller over ECSP V2.
+
+Nighthawk Omada Shim implements the TP-Link Omada ECSP V2 device-management protocol northbound (UDP 29810 discovery, TLS 29814 management, EAP770/EAP773 tri-band Wi-Fi 7 profiles) and supports two Netgear southbound modes: stock-firmware Genie SOAP (`OMADA_SOUTHBOUND=netgear`, no flashing required) and pinned key-only OpenSSH (`OMADA_SOUTHBOUND=norvi-ssh`) paired with Netgear RS700S Custom Firmware. Derived from Open Omada Device Agent under Apache License 2.0.
+
+## Canonical links
+
+- [Product page and FAQ](https://norvitech.com/nighthawk-omada-shim/): overview, Stock SOAP vs Custom Firmware comparison, Docker Compose setup, and FAQ.
+- [GitHub repository](https://github.com/spencernorton/nighthawk-omada-shim): Python source code, tests, observer scripts, and documentation.
+- [Latest release and container digest](https://github.com/spencernorton/nighthawk-omada-shim/releases/latest): source archive, SHA-256 sums, and `IMAGE_DIGEST.txt` for `ghcr.io/spencernorton/nighthawk-omada-shim` (`linux/amd64` and `linux/arm64`).
+- [Companion RS700S Custom Firmware](https://github.com/spencernorton/netgear-rs700s-firmware): strictly additive SquashFS overlay enabling `norvi-ssh` multi-VLAN, LLDP, CHANIM/CCA airtime, and SSH telemetry on RS700S.
+
+## Two operating modes
+
+1. **Stock firmware (`OMADA_SOUTHBOUND=netgear`):** Works on an unmodified NETGEAR RS700/RS700S in AP mode via HTTPS Genie SOAP. Reports tri-band 2.4/5/6 GHz radios, attributable wireless clients (with multi-AP `ConnAPMAC` ownership), router uptime, and real used memory, plus optional passive beacon airtime and switch-port uplink observers. Explicitly rejects unsupported stock-AP actions such as per-SSID VLANs.
+2. **Custom firmware (`OMADA_SOUTHBOUND=norvi-ssh`):** Connects over host-key-pinned OpenSSH (`StrictHostKeyChecking=yes`) to `/usr/sbin/norvi-ap-ctl` on `netgear-rs700s-firmware`. Adds native CPU/memory, CHANIM v4 / CCA radio airtime, directional client PHY rates, 64-bit `eth0` uplink bytes, Omada 6.3 client `vlan` reporting, multi-VLAN secondary SSID reconciliation, LED control, client kick/block/rate-limits (defaulting to runtime-only `OMADA_NORVI_SSH_PERSIST=false` for least-privilege `--role=ops` keys), and native LLDP switch-port topology binding.
+
+## Key environment variables
+
+- `OMADA_SOUTHBOUND`: `netgear`, `norvi-ssh`, or `openwrt`.
+- `OMADA_CONTROLLER_HOST`, `OMADA_CONTROLLER_ID`, `OMADA_SITE_ID`, `OMADA_DEVICE_USERNAME`, `OMADA_DEVICE_PASSWORD`: Omada controller connection and Device Account credentials.
+- `OMADA_DEVICE_MAC`: unique locally administered virtual MAC per AP (match `CHASSIS_MAC` in `lldp.conf` for native switch-port topology binding).
+- `OMADA_NETGEAR_HOST`, `OMADA_NETGEAR_USERNAME`, `OMADA_NETGEAR_PASSWORD`, `OMADA_NETGEAR_PHYSICAL_MAC`: stock SOAP mode.
+- `OMADA_NORVI_SSH_HOST`, `OMADA_NORVI_SSH_PORT`, `OMADA_NORVI_SSH_KEY_FILE`, `OMADA_NORVI_SSH_KNOWN_HOSTS`, `OMADA_NORVI_SSH_PERSIST`, `OMADA_NORVI_PRIMARY_PSK_SHA256`: custom firmware SSH mode.
+
+## Documentation index
+
+- [Operations guide](https://github.com/spencernorton/nighthawk-omada-shim/blob/main/docs/operations.md)
+- [Configuration reference](https://github.com/spencernorton/nighthawk-omada-shim/blob/main/docs/configuration.md)
+- [Offline RS700 support report](https://github.com/spencernorton/nighthawk-omada-shim/blob/main/docs/rs700-support-report.md)
+- [Protocol overview](https://github.com/spencernorton/nighthawk-omada-shim/blob/main/docs/protocol-overview.md)
+- [Changelog](https://github.com/spencernorton/nighthawk-omada-shim/blob/main/CHANGELOG.md)

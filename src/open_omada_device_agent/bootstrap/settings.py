@@ -87,6 +87,7 @@ class AgentSettings(RuntimeAgentSettings):
             southbound=config.SOUTHBOUND,
             netgear_host=config.NETGEAR_HOST,
             netgear_physical_mac=config.NETGEAR_PHYSICAL_MAC,
+            netgear_station_phy=config.NETGEAR_STATION_PHY,
             netgear_username=config.NETGEAR_USERNAME,
             netgear_password=config.NETGEAR_PASSWORD,
             netgear_client_ttl=config.NETGEAR_CLIENT_TTL,
@@ -98,4 +99,18 @@ class AgentSettings(RuntimeAgentSettings):
             netgear_secondary_beacon_file=(Path(config.NETGEAR_SECONDARY_BEACON_FILE)
                                           if config.NETGEAR_SECONDARY_BEACON_FILE else None),
             heartbeat_file=Path(config.HEARTBEAT_FILE).expanduser() if config.HEARTBEAT_FILE else None,
+            norvi_ssh_host=config.NORVI_SSH_HOST,
+            norvi_ssh_port=config.NORVI_SSH_PORT,
+            norvi_ssh_user=config.NORVI_SSH_USER,
+            norvi_ssh_key_file=Path(config.NORVI_SSH_KEY_FILE).expanduser() if config.NORVI_SSH_KEY_FILE else None,
+            norvi_ssh_known_hosts=(
+                Path(config.NORVI_SSH_KNOWN_HOSTS).expanduser() if config.NORVI_SSH_KNOWN_HOSTS else None
+            ),
+            norvi_ssh_ttl=config.NORVI_SSH_TTL,
+            norvi_ssh_stale_ttl=config.NORVI_SSH_STALE_TTL,
+            norvi_ssh_control_path=(
+                Path(config.NORVI_SSH_CONTROL_PATH) if config.NORVI_SSH_CONTROL_PATH else None
+            ),
+            norvi_primary_psk_sha256=config.NORVI_PRIMARY_PSK_SHA256,
+            norvi_ssh_persist=config.NORVI_SSH_PERSIST,
         )

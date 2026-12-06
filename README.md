@@ -1,11 +1,12 @@
 <h1 align="center">Nighthawk Omada Shim</h1>
 
 <p align="center">
-  <strong>Connect stock-firmware Netgear Nighthawk access points to a TP-Link Omada controller over ECSP.</strong><br>
-  A Python sidecar and container image that adopts Netgear RS700/RS700S routers as native tri-band EAPs in Omada 6.3+.
+  <strong>Connect Netgear Nighthawk RS700/RS700S access points to a TP-Link Omada controller over ECSP.</strong><br>
+  A Python sidecar and multi-arch container that adopts Nighthawk Wi-Fi 7 routers as native tri-band EAPs in Omada 6.2 and 6.3 — using either stock Genie SOAP or the companion RS700S custom firmware over SSH.
 </p>
 
 <p align="center">
+  <a href="https://norvitech.com"><img alt="NorviTech Suite" src="https://img.shields.io/badge/NorviTech-Suite-FD8024.svg"></a>
   <a href="https://github.com/spencernorton/nighthawk-omada-shim/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/spencernorton/nighthawk-omada-shim/actions/workflows/ci.yml/badge.svg"></a>
   <a href="https://github.com/spencernorton/nighthawk-omada-shim/tags"><img alt="Latest release" src="https://img.shields.io/github/v/tag/spencernorton/nighthawk-omada-shim?label=release&sort=semver"></a>
   <a href="#install"><img alt="Docker Compose" src="https://img.shields.io/badge/install-docker%20compose-2496ed.svg?logo=docker&logoColor=white"></a>
@@ -14,13 +15,18 @@
 </p>
 
 Nighthawk Omada Shim is an independent sidecar daemon that speaks the TP-Link
-Omada ECSP V2 device-management protocol northbound and Netgear's stock Genie
-SOAP interface southbound, allowing standalone Netgear Nighthawk RS700/RS700S
-access points to appear and report alongside Omada switches and gateways without
-flashing third-party firmware. Derived from
+Omada ECSP V2 device-management protocol northbound and connects southbound to
+NETGEAR Nighthawk RS700/RS700S access points in two modes: **stock firmware**
+via Netgear Genie SOAP (`OMADA_SOUTHBOUND=netgear`, zero flashing required), or
+**full multi-VLAN & native telemetry** via pinned key-only SSH
+(`OMADA_SOUTHBOUND=norvi-ssh`) paired with
+[Netgear RS700S Custom Firmware](https://github.com/spencernorton/netgear-rs700s-firmware).
+Derived from
 [Open Omada Device Agent](https://github.com/adryanalencar/open-omada-device-agent)
 (Apache License 2.0, commit `def9cadf`), it runs as a lightweight Python process
-or OCI container beside your Omada controller.
+or `linux/amd64` + `linux/arm64` OCI container beside your Omada controller.
+Full overview and FAQ live at
+[norvitech.com/nighthawk-omada-shim](https://norvitech.com/nighthawk-omada-shim/).
 
 > [!WARNING]
 > This project is **alpha software**. It is not affiliated with, endorsed by, or
@@ -31,75 +37,45 @@ or OCI container beside your Omada controller.
 
 **Native ECSP adoption and persistence.** Discovers the controller over UDP
 `29810` from an ephemeral source port, completes legacy V2 Device Account mutual
-verification over TLS `29814`, negotiates a conservative tri-band Wi-Fi 7
-`EAP770`/`EAP773` profile, and persists non-secret reconnect metadata so
-container restarts recover without re-adoption.
+verification over TLS `29814`, negotiates a tri-band Wi-Fi 7 `EAP770`/`EAP773`
+profile, and persists non-secret reconnect metadata so container restarts
+recover without re-adoption.
 
-**Stock-firmware Netgear RS700/RS700S telemetry.** Queries Netgear Genie SOAP
-over HTTPS with bounded fresh and stale-on-error caching to report per-band
-2.4/5/6 GHz radio state, router uptime, real used memory
-(`100 - NewMemoryUtilization`, never host container metrics), and attributable
-wireless clients with negotiated PHY link speeds and approximate signal levels.
+**Two southbound modes: stock SOAP or custom RS700S firmware.** With
+`OMADA_SOUTHBOUND=netgear`, the shim polls Netgear's stock Genie SOAP over HTTPS
+for per-band 2.4/5/6 GHz radio state, uptime, real used memory, and attributable
+wireless clients with multi-AP `ConnAPMAC` ownership and optional passive beacon
+or switch-port observers. With `OMADA_SOUTHBOUND=norvi-ssh` paired with
+[Netgear RS700S Custom Firmware](https://github.com/spencernorton/netgear-rs700s-firmware),
+it reads real CPU/memory, CHANIM v4 / CCA airtime, directional client PHY rates,
+64-bit `eth0` uplink bytes, and per-client VLAN tags directly over pinned OpenSSH
+while supporting multi-VLAN SSIDs, client kick/block/rate-limit, and LED control.
 
-**Multi-AP station ownership and honest reconciliation.** When multiple
-standalone Nighthawk APs share a site, setting `OMADA_NETGEAR_PHYSICAL_MAC`
-restricts each shim to stations whose `ConnAPMAC` confirms local association and
-excludes wired pass-through clients so they stay attached to their Omada switch
-port. Supported numeric channel writes are applied; unsupported Omada `SET`
-requests (including explicit per-SSID VLANs, dynamic VLAN, captive portal,
-RADIUS, mesh, and fixed-to-Auto channel changes) are explicitly rejected rather
-than fake-applied.
+**Honest, fail-closed reconciliation.** Unsupported Omada `SET_REQUEST` intents
+are rejected explicitly rather than fake-acknowledged. In `norvi-ssh` mode,
+AP-local single-SSID MAC-steering directives (`STEER_POLICY=`, `STEER_VAP|`,
+`GUEST_VAP|`, `TRUSTED_MAC|`, `STEER_MAC|`, `LANPORT|`) are preserved cleanly
+across Omada reconciliations, and runtime control commands default to
+non-persistent mode (`OMADA_NORVI_SSH_PERSIST=false`) for compatibility with
+least-privilege `--role=ops` forced-command SSH keys.
 
-**Optional radio, uplink, and dashboard observers.** Supports an optional
-certificate-pinned HTTPS reader for the stock router status pages (primary
-auto-selected channels and negotiated Ethernet link speed/duplex), one or two
-independent passive 802.11 BSS Load beacon observers
-(`scripts/rs700_beacon_observer.py`), and an optional dedicated Omada switch
-port byte-counter observer (`scripts/observe-omada-uplink.py`) for measured
-AP-wide RX/TX traffic rates.
+**Offline RS700S support-archive analysis.** Includes the standalone
+`rs700-support-report` CLI (`docs/rs700-support-report.md`) to generate
+pseudonymized RF, channel, width, and station diagnostics from stock RS700S
+support ZIP exports.
 
-## Supported features and honest limits
+## Stock SOAP vs Custom Firmware mode
 
-| Area | Status | Notes |
+| Capability | Stock SOAP (`netgear`) | Custom Firmware (`norvi-ssh`) |
 | --- | --- | --- |
-| ECSP discovery, adoption, reconnect, rediscovery | Working | Tested against Omada Network Application 6.2 and 6.3 |
-| Tri-band EAP770 / EAP773 negotiation | Working | Conservative caps: 1 main SSID; MLO, mesh, DFS, roaming, cluster off |
-| Per-band wireless client attribution | Working | Excludes wired pass-through and unattributable rows; multi-AP `ConnAPMAC` ownership |
-| Router uptime and used memory | Working | `GetSysUpTime` and `100 - NewMemoryUtilization`; omits `cpuUti` (load avg, not %) |
-| Stock dashboard channels and link speed | Optional | Certificate-pinned HTTPS (`OMADA_NETGEAR_DASHBOARD_CERT_SHA256`) |
-| Passive 802.11 BSS Load airtime | Optional | One or two independent receivers via `scripts/rs700_beacon_observer.py` |
-| Dedicated switch-port uplink rates | Optional | Verified Omada switch octets via `scripts/observe-omada-uplink.py` |
-| Numeric channel updates from Omada | Working | Fixed-to-Auto is rejected; Auto-to-Auto is an idempotent no-op |
-| Per-SSID VLANs (including explicit VLAN 1) | Rejected | Stock RS700S AP mode does not expose per-SSID VLAN tagging |
-| PSK rotation / SSID rename via SOAP | Rejected | Stock firmware returns SOAP `402`; change SSID/PSK in the Netgear UI |
-| Captive portal, RADIUS, mesh, LEDs, client block | Rejected | Not supported on stock Netgear southbound |
-
-## Protocol at a glance
-
-```mermaid
-sequenceDiagram
-    autonumber
-
-    participant NG as Netgear RS700S (Stock)
-    participant AP as Nighthawk Omada Shim
-    participant UDP as ECSP UDP :29810
-    participant TCP as ECSP TLS/TCP :29814
-    participant MGR as Omada Controller
-
-    Note over AP,MGR: Discovery and adoption (ephemeral UDP source port)
-    AP->>UDP: DISCOVERY
-    MGR-->>AP: PRE_ADOPT_REQUEST(adoptPort)
-    AP->>TCP: TLS + PRE_CONNECT / DEVICE_VERIFY / NEGOTIATION / INIT_SYNC
-    MGR-->>AP: INIT_SYNC_RESULT_ACK
-
-    Note over NG,MGR: Managed operation
-    AP->>NG: Genie SOAP (cached band state, clients, uptime, memory)
-    NG-->>AP: XML responses
-    AP->>TCP: INFORM_REQUEST (tri-band radios, wireless clients, uplink)
-    MGR-->>AP: INFORM_RESPONSE
-    MGR->>AP: SET_REQUEST
-    AP-->>MGR: SET_RESPONSE (apply supported subset or reject honestly)
-```
+| Flashing required on RS700S | None (stock firmware) | Additive SquashFS overlay (`netgear-rs700s-firmware`) |
+| ECSP discovery, adoption & tri-band reporting | Working | Working |
+| Per-band 2.4/5/6 GHz client attribution | Working (`ConnAPMAC` ownership) | Working (direct `wl` / `hostapd` + client `vlan`) |
+| CPU, memory & 64-bit uplink counters | Memory + optional switch poller | Native AP CPU, memory & `eth0` 64-bit bytes |
+| Radio airtime (CHANIM v4 / CCA) | Optional external beacon receiver | Native direct AP telemetry |
+| Omada topology switch-port binding | Switch FDB only | Native IEEE 802.1AB LLDP (`norvi-lldpd`) |
+| Multi-VLAN SSIDs & single-SSID MAC steering | Rejected (stock AP limit) | Supported (up to 3 secondary VLAN VAPs/band) |
+| LED control, client kick/block & rate limits | Rejected | Supported (runtime `--role=ops` or `--role=admin`) |
 
 ## Install
 
@@ -107,8 +83,9 @@ sequenceDiagram
 
 Copy [`docker-compose.example.yml`](docker-compose.example.yml), set your
 controller IDs, router IP, unique locally administered virtual MAC, and secret
-environment variables (`OMADA_DEVICE_PASSWORD`, `OMADA_NETGEAR_PASSWORD`), then
-start the container:
+environment variables (`OMADA_DEVICE_PASSWORD`, plus `OMADA_NETGEAR_PASSWORD`
+for stock SOAP mode or mounted SSH keys for `norvi-ssh` mode), then start the
+container:
 
 ```bash
 cp docker-compose.example.yml docker-compose.yml
@@ -130,10 +107,8 @@ python -m pip install -e .
 cp .env.example .env
 ```
 
-Edit `.env` with `OMADA_SOUTHBOUND=netgear`, `OMADA_CONTROLLER_HOST`,
-`OMADA_CONTROLLER_ID`, `OMADA_SITE_ID`, `OMADA_DEVICE_PASSWORD=change-me`,
-`OMADA_NETGEAR_HOST`, and `OMADA_NETGEAR_PASSWORD=change-me`, then start the
-agent:
+Edit `.env` for either `OMADA_SOUTHBOUND=netgear` or
+`OMADA_SOUTHBOUND=norvi-ssh`, then start the agent:
 
 ```bash
 open-omada-agent --dump-tx
@@ -145,21 +120,19 @@ To verify container or daemon liveness against the per-device heartbeat:
 open-omada-agent --healthcheck
 ```
 
-If you plan to run `scripts/observe-omada-uplink.py`, install the optional
-controller client extra: `python -m pip install -e '.[uplink]'`.
-
 ## Documentation
 
-- [Operations guide](docs/operations.md) — Netgear RS700/RS700S deployment, multi-AP isolation, observers, and rollback
+- [Operations guide](docs/operations.md) — Netgear RS700/RS700S deployment, `norvi-ssh` & stock SOAP modes, multi-AP isolation, and rollback
 - [Configuration reference](docs/configuration.md) — all `OMADA_*` environment variables and defaults
+- [Offline RS700 support report](docs/rs700-support-report.md) — `rs700-support-report` CLI for stock support ZIP diagnostics
+- [Companion RS700S Custom Firmware](https://github.com/spencernorton/netgear-rs700s-firmware) — additive multi-VLAN, SSH, and LLDP overlay for `norvi-ssh` mode
 - [Protocol overview](docs/protocol-overview.md) — ECSP V2 transport and message families
 - [ECSP wire format](docs/ecsp-wire-format.md) — 4-byte framing and JSON envelope layout
 - [Device lifecycle](docs/device-lifecycle.md) — discovery, adoption, sync, reconnect, and rediscovery
 - [Architecture](docs/architecture.md) — bounded contexts, ports, and adapters
 - [Protocol support matrix](docs/protocol-status.md) — implemented and deferred ECSP families
-- [Research methodology](docs/research-methodology.md) — clean-room protocol documentation rules
-- [Development guide](docs/development.md) — local environment, test suite, and linting
 - [Changelog](CHANGELOG.md) — release history
+- [LLM and agent index](llms.txt) — concise machine-readable overview for AI assistants
 
 ## Where your data lives
 
@@ -167,7 +140,8 @@ controller client extra: `python -m pip install -e '.[uplink]'`.
 | --- | --- |
 | `/state/agent-state.json` (or `OMADA_STATE_FILE`) | Persisted non-secret controller routing, site, model, and config-version metadata. Device Account and router passwords are never written here. |
 | `/tmp/open-omada-heartbeat-<mac>.json` (or `OMADA_HEARTBEAT_FILE`) | Atomic per-device liveness heartbeat read by `--healthcheck`. |
-| `/observations/*.json` (optional, read-only) | External JSON snapshots produced by the optional beacon and uplink observer scripts. |
+| `/keys/` (optional, read-only, `norvi-ssh` mode) | Operator-supplied SSH identity key and pinned AP `known_hosts` file. |
+| `/observations/*.json` (optional, read-only, stock SOAP mode) | External JSON snapshots produced by the optional beacon and uplink observer scripts. |
 
 Nothing leaves your LAN by default; an external public-IP lookup runs only if
 you explicitly set `OMADA_DEVICE_IP=auto`.
@@ -195,3 +169,29 @@ Derived from [Open Omada Device Agent](https://github.com/adryanalencar/open-oma
 (© Open Omada contributors, Apache License 2.0, baseline commit
 `def9cadf44b60e3aea6afb4a9a3d2c99812288db`). Upstream copyright, disclaimer, and
 modification notices are retained in [NOTICE](NOTICE).
+
+---
+
+<p align="center">
+  <a href="https://norvitech.com"><img alt="Part of the NorviTech Suite — open-source apps for the Linux desktop and the self-hosted stack" src="https://norvitech.com/assets/banner.svg" width="640"></a>
+</p>
+
+<p align="center">
+  <a href="https://github.com/spencernorton/helios">Helios</a> ·
+  <a href="https://github.com/spencernorton/apsis-messenger">Apsis Messenger</a> ·
+  <a href="https://github.com/spencernorton/DH-Waypoint">DH-Waypoint</a> ·
+  <a href="https://github.com/spencernorton/armiger">Armiger</a> ·
+  <a href="https://github.com/spencernorton/arrmes">Arrmes</a> ·
+  <a href="https://github.com/spencernorton/endexis">Endexis</a> ·
+  <a href="https://github.com/spencernorton/xnote">XNote</a> ·
+  <a href="https://github.com/spencernorton/xnote-placement">XNote Placement</a> ·
+  <a href="https://github.com/spencernorton/snipsnap">SnipSnap</a> ·
+  <a href="https://github.com/spencernorton/conductor">Conductor</a> ·
+  <a href="https://github.com/spencernorton/norvi-os">NorviOS</a> ·
+  <a href="https://github.com/spencernorton/indigo">Indigo</a> ·
+  <a href="https://github.com/spencernorton/roadtrack">Road Track</a> ·
+  <a href="https://github.com/spencernorton/nighthawk-omada-shim">Nighthawk Omada Shim</a> ·
+  <a href="https://github.com/spencernorton/netgear-rs700s-firmware">Netgear RS700S Firmware</a> ·
+  <a href="https://norvitech.com">norvitech.com</a>
+</p>
+

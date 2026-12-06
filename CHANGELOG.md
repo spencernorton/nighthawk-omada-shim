@@ -4,6 +4,47 @@ All notable project changes will be documented in this file.
 
 ## Unreleased
 
+## 0.12.5 — 2026-12-05
+
+Adds the `norvi-ssh` southbound for the companion
+[Netgear RS700S Custom Firmware](https://github.com/spencernorton/netgear-rs700s-firmware),
+offline RS700 support-archive diagnostics, directional station PHY observation,
+and two Omada 6.3 wire/SSH fixes.
+
+### Added
+
+- **`norvi-ssh` southbound (`OMADA_SOUTHBOUND=norvi-ssh`):** pinned key-only
+  OpenSSH transport (`StrictHostKeyChecking=yes`, explicit `UserKnownHostsFile`,
+  isolated `0700` `ControlMaster` directory) talking to `/usr/sbin/norvi-ap-ctl`
+  for real CPU/memory utilization, CHANIM v4 / CCA radio airtime, directional
+  client PHY rates, 64-bit `eth0` uplink counters, multi-band secondary VLAN
+  VAPs, and preservation of AP-local single-SSID MAC-steering directives
+  (`STEER_POLICY=`, `STEER_VAP|`, `GUEST_VAP|`, `TRUSTED_MAC|`, `STEER_MAC|`,
+  `LANPORT|`).
+- **Offline RS700S diagnostics (`rs700-support-report`):** standalone CLI tool
+  for generating pseudonymized RF and station summaries from stock RS700S
+  support ZIP archives (`docs/rs700-support-report.md`).
+- **Directional station PHY sampling (`OMADA_NETGEAR_STATION_PHY`):** binds
+  independent local receiver rates on the kernel boot clock to confirmed local
+  station associations in stock SOAP mode.
+- **Least-privilege `--role=ops` persistence control (`OMADA_NORVI_SSH_PERSIST`):**
+  defaults to `false` (runtime-only LED, client block, and client rate-limit
+  commands) so least-privilege `--role=ops` SSH keys do not fail with `rc=126`;
+  set `OMADA_NORVI_SSH_PERSIST=true` when using an `--role=admin` SSH key.
+- **Container SSH client & LLM index:** bundles `openssh-client` in the
+  multi-arch OCI image and adds repo-root `llms.txt`.
+
+### Fixed
+
+- **Omada 6.3 wireless client VLAN wire key:** `client_observations.py` now
+  emits `"vlan"` (matching Omada 6.3 `ClientStats` `@JsonProperty("vlan")`)
+  instead of `"vid"`, which Omada 6.3 dropped into `additionalProperties`.
+- **Omada 6.3 `SET_REQUEST` reconciliation:** classifies inert `mdns` (including
+  site-level `customService` catalogs with `apRuleNum=0`), `ipv6PortGroup`, and
+  `remoteLog` keys cleanly while keeping active unsupported features fail-closed.
+- **OpenWrt VLAN bridge safety:** rejects SSID VLAN mappings on unprepared flat
+  bridges and requires matching declared 802.1Q target VIDs.
+
 ## 0.9.1 - 2026-11-25
 
 - Report explicit per-SSID VLAN 1 as unsupported on stock NETGEAR routers.

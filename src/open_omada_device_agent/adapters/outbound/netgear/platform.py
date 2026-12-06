@@ -554,6 +554,7 @@ class NetgearClientSource:
         *,
         expire_s: float = 300.0,
         physical_mac: str | None = None,
+        use_undirected_rate: bool = True,
         bands: tuple[str, ...] = ("2.4G", "5G", "6G"),
         now: Callable[[], float] = time.time,
     ) -> None:
@@ -561,6 +562,7 @@ class NetgearClientSource:
         self._physical_mac = unicast_mac(physical_mac)
         if physical_mac is not None and self._physical_mac is None:
             raise ValueError("OMADA_NETGEAR_PHYSICAL_MAC must be a valid unicast hardware MAC")
+        self._use_undirected_rate = use_undirected_rate
         self._expire_s = expire_s
         self._bands = bands
         self._now = now
@@ -607,7 +609,7 @@ class NetgearClientSource:
                 continue
             rate_kbps = (
                 c.link_rate_mbps * 1000
-                if c.link_rate_mbps is not None and c.link_rate_mbps > 0
+                if self._use_undirected_rate and c.link_rate_mbps is not None and c.link_rate_mbps > 0
                 else None
             )
             self._seen[mac] = (WirelessClientState(

@@ -5,6 +5,7 @@ domain objects; this adapter turns supported domain objects into UCI changes.
 """
 from __future__ import annotations
 
+import json
 import logging
 import re
 import subprocess
@@ -91,6 +92,12 @@ class OpenWrtUciAdapter:
                 error="; ".join(errors),
             )
 
+        vlan_ids = _ssid_vlan_ids(_active_wlans(update, capabilities))
+        if vlan_ids:
+            error = self._check_ssid_vlan_devices(vlan_ids)
+            if error:
+                return ReconciliationResult(applied=False, changed=False, error=error)
+
         batch = build_uci_batch(
             update,
             capabilities,
@@ -126,6 +133,61 @@ class OpenWrtUciAdapter:
             changed=True,
             command_count=len(batch),
         )
+
+    def _device_status(self, name: str) -> dict:
+        result = self._runner.run([
+            "ubus", "-t", "3", "call", "network.device", "status", json.dumps({"name": name}),
+        ])
+        # netifd returns UBUS_STATUS_INVALID_ARGUMENT for an unknown device name.
+        if result.returncode == 254:
+            return {}
+        if result.returncode != 0:
+            raise ValueError("netifd status failed")
+        state = json.loads(result.stdout)
+        if not isinstance(state, dict) or not isinstance(state.get("type"), str):
+            raise ValueError("invalid netifd status")
+        return state
+
+    def _check_ssid_vlan_devices(self, vlan_ids: list[int]) -> str:
+        parents = {}
+        try:
+            for vid in vlan_ids:
+                name = f"br-lan.{vid}"
+                target = self._device_status(name)
+                if not target or target["type"] == "VLAN":
+                    parent_name = "br-lan"
+                elif target["type"] == "8021q":
+                    device_vid = target.get("vid")
+                    if type(device_vid) is not int or device_vid != vid:
+                        return f"SSID VLAN {vid}: netifd device {name} does not report the requested VID"
+                    parent_name = target.get("parent")
+                    if not isinstance(parent_name, str) or not parent_name:
+                        raise ValueError("missing netifd VLAN parent")
+                elif target["type"] in ("Network device", "8021ad"):
+                    return f"SSID VLAN {vid}: {name} cannot accept tagged WLAN attachments"
+                else:
+                    # An independently defined bridge/provider owns attachment.
+                    continue
+
+                if parent_name not in parents:
+                    parents[parent_name] = self._device_status(parent_name)
+                parent = parents[parent_name]
+                if parent.get("type") == "bridge":
+                    attributes = parent.get("bridge-attributes")
+                    vlans = parent.get("bridge-vlans", [])
+                    if not isinstance(attributes, dict) or not isinstance(vlans, list):
+                        raise ValueError("invalid netifd bridge status")
+                    # An empty table disables VLAN hotplug in netifd. Turning off
+                    # kernel filtering with a populated table joins SSIDs flat.
+                    if attributes.get("vlan_filtering") is True and vlans:
+                        continue
+                elif parent and parent["type"] != "Network device":
+                    # A board-specific provider owns its attachment policy.
+                    continue
+                return f"SSID VLAN {vid}: prepare a netifd bridge for {name} before applying this WLAN"
+        except (OSError, ValueError):
+            return "cannot read netifd device status to check SSID VLAN mapping"
+        return ""
 
 
 def validate_update(
@@ -211,15 +273,9 @@ def build_uci_batch(
     network_lines: list[str] = []
     active_wlans = _active_wlans(update, capabilities)
     omitted_wlans = tuple(update.wlans[len(active_wlans):])
-    vlan_ids = sorted(
-        {
-            wlan.vlan.vlan_id
-            for wlan in active_wlans
-            if wlan.vlan.vlan_id is not None and capabilities.supports_ssid_vlan
-        }
-    )
-    for vlan_id in vlan_ids:
-        network_lines.extend(_ssid_vlan_lines(vlan_id))
+    if capabilities.supports_ssid_vlan:
+        for vlan_id in _ssid_vlan_ids(active_wlans):
+            network_lines.extend(_ssid_vlan_lines(vlan_id))
     if update.management_vlan is not None:
         network_lines.extend(
             _management_vlan_lines(
@@ -261,6 +317,10 @@ def _active_wlans(
     capabilities: PlatformCapabilities,
 ) -> tuple[WirelessNetwork, ...]:
     return tuple(update.wlans[: max(0, capabilities.max_ssids)])
+
+
+def _ssid_vlan_ids(wlans: tuple[WirelessNetwork, ...]) -> list[int]:
+    return sorted({wlan.vlan.vlan_id for wlan in wlans if wlan.vlan.vlan_id is not None})
 
 
 def _default_sections(wlans: tuple[WirelessNetwork, ...]) -> tuple[str, ...]:
